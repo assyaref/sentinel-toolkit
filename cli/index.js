@@ -5,6 +5,7 @@ const fs = require('fs');
 const dns = require('dns').promises;
 const T = require('./theme.js');
 const core = require('./core.js');
+const scanner = require('./scanner.js');
 
 const VERSION = '1.0.0';
 const P = s => process.stdout.write(s + '\n');
@@ -117,6 +118,135 @@ function cmdPayloads(cat) {
   P(T.panel(key.toUpperCase(), data[key].map(([p, n]) => T.green(p) + '\n   ' + T.mute(n))));
 }
 
+function parsePorts(spec) {
+  const out = new Set();
+  for (const part of String(spec).split(',')) {
+    const m = part.trim().match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) continue;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let p = a; p <= b && p <= 65535; p++) out.add(p);
+  }
+  return [...out];
+}
+
+async function cmdScan(host, flags) {
+  if (!host) return P(T.red('  usage: sentinel scan <host> [--ports 1-1000] [--full]'));
+  let target = host;
+  try { target = new URL(/^[a-z]+:\/\//i.test(host) ? host : 'https://' + host).hostname; } catch {}
+
+  P('');
+  P(T.classifiedBar('ACTIVE SCAN // AUTHORIZED TARGETS ONLY // ' + target));
+  P(T.amber('  ⚠ Non-destructive scan. Only run against hosts you are authorized to assess.\n'));
+
+  const findings = [];
+  const addF = (sev, title, detail) => findings.push({ sev, title, detail });
+
+  /* --- port scan --- */
+  const ports = flags.ports ? parsePorts(flags.ports) : Object.keys(scanner.COMMON_PORTS).map(Number);
+  process.stdout.write(T.mute(`  [*] TCP connect scan — ${ports.length} ports … `));
+  const open = await scanner.scanPorts(target, ports, {
+    concurrency: flags.full ? 100 : 50, timeout: flags.full ? 2000 : 1500,
+    onProgress: (c, t) => { if (c % 10 === 0 || c === t) process.stdout.write('\r' + T.mute(`  [*] TCP connect scan — ${c}/${t} `)); },
+  });
+  process.stdout.write('\r\x1b[K');
+
+  if (!open.length) { P(T.panel('OPEN PORTS', [T.mute('no open ports among those scanned')])); }
+  else {
+    P(T.panel('OPEN PORTS', open.map(o =>
+      T.green('● ' + String(o.port).padEnd(6)) + T.cyan(o.service.padEnd(14)) + T.mute(o.banner || ''))));
+  }
+
+  /* --- version hints from banners --- */
+  const banners = open.map(o => o.banner).filter(Boolean);
+  const hints = scanner.versionHints(banners);
+  hints.forEach(h => addF('medium', 'Potentially outdated software', h.msg + '  [' + h.banner + ']'));
+
+  /* --- notable exposed services --- */
+  const RISKY = { 23: ['high', 'Telnet is cleartext — avoid'], 21: ['medium', 'FTP often cleartext'], 6379: ['high', 'Redis exposed — often unauthenticated'], 9200: ['high', 'Elasticsearch exposed — often unauthenticated'], 27017: ['high', 'MongoDB exposed — verify auth'], 11211: ['high', 'Memcached exposed — amplification/data risk'], 2375: ['critical', 'Docker API exposed — likely RCE'], 3389: ['low', 'RDP exposed — ensure NLA + patching'] };
+  open.forEach(o => { if (RISKY[o.port]) addF(RISKY[o.port][0], 'Exposed service on :' + o.port, RISKY[o.port][1]); });
+
+  /* --- HTTP probing on web ports --- */
+  const webPorts = open.filter(o => [80, 443, 8080, 8443, 8000, 3000, 5601, 9200].includes(o.port) || /http/.test(o.service));
+  for (const wp of webPorts) {
+    const scheme = [443, 8443].includes(wp.port) ? 'https' : 'http';
+    const base = `${scheme}://${target}:${wp.port}`;
+    const r = await scanner.httpGet(base + '/');
+    if (r.error) { P(T.panel('HTTP :' + wp.port, [T.mute('probe failed: ' + r.error)])); continue; }
+    const tech = scanner.fingerprint(r.headers, r.body);
+    const title = (r.body.match(/<title[^>]*>([^<]{0,80})/i) || [])[1] || '';
+    const rawHeaders = Object.entries(r.headers).map(([k, v]) => `${k}: ${v}`).join('\n');
+    const audit = core.auditHeaders(rawHeaders);
+    const col = audit.pct >= 70 ? T.green : audit.pct >= 40 ? T.amber : T.red;
+    P(T.panel('HTTP ' + base, [
+      T.kv('status', String(r.status) + (r.location ? ' → ' + r.location : '')),
+      title ? T.kv('title', title.trim()) : null,
+      T.kv('tech', tech.length ? T.cyan(tech.join(', ')) : T.mute('—')),
+      T.kv('header grade', T.bold(col(audit.grade)) + T.mute(' (' + audit.pct + '/100, ' + audit.passed + '/' + audit.rows.length + ' passed)')),
+    ].filter(Boolean)));
+    scanner.versionHints(tech).forEach(h => addF('medium', 'Outdated web stack', h.msg + '  [' + h.banner + ']'));
+    if (audit.pct < 55) addF('low', 'Weak security headers on :' + wp.port, 'grade ' + audit.grade + ' (' + audit.pct + '/100)');
+    audit.leaks.forEach(l => addF('low', 'Version banner disclosure', l));
+
+    /* --- sensitive path discovery --- */
+    process.stdout.write(T.mute('  [*] probing ' + scanner.SENSITIVE_PATHS.length + ' sensitive paths on :' + wp.port + ' …'));
+    const paths = await scanner.discoverPaths(base);
+    process.stdout.write('\r\x1b[K');
+    if (paths.length) {
+      P(T.panel('EXPOSED PATHS :' + wp.port, paths.map(p =>
+        T.sev(p.sev) + ' ' + T.bold(('[' + p.status + ']').padEnd(6)) + p.path + T.mute('  ' + p.desc))));
+      paths.forEach(p => { if (p.status === 200 && p.sev !== 'info') addF(p.sev, 'Exposed: ' + p.path, p.desc + ' (HTTP 200)'); });
+    }
+  }
+
+  /* --- TLS inspection --- */
+  const tlsPort = open.find(o => o.port === 443) ? 443 : open.find(o => o.port === 8443) ? 8443 : null;
+  if (tlsPort) {
+    const t = await scanner.inspectTLS(target, tlsPort);
+    if (!t.error) {
+      P(T.panel('TLS :' + tlsPort, [
+        T.kv('protocol', t.protocol || '—'),
+        T.kv('subject CN', t.subject || '—'),
+        T.kv('issuer', t.issuer || '—'),
+        T.kv('valid to', (t.validTo || '—') + (t.daysLeft != null ? T.mute('  (' + t.daysLeft + ' days left)') : '')),
+        T.kv('trusted', t.authorized ? T.green('yes') : T.red('no — ' + t.authError)),
+        t.san && t.san.length ? T.kv('SAN', T.mute(t.san.join(', '))) : null,
+      ].filter(Boolean)));
+      (t.issues || []).forEach(i => addF(i.sev, 'TLS: ' + i.msg, 'port ' + tlsPort));
+    }
+  }
+
+  /* --- findings summary --- */
+  const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+  findings.sort((a, b) => (order[a.sev] ?? 9) - (order[b.sev] ?? 9));
+  const counts = ['critical', 'high', 'medium', 'low'].map(s => {
+    const n = findings.filter(f => f.sev === s).length;
+    return n ? T.sev(s.toUpperCase()).trim() + ' ' + n : null;
+  }).filter(Boolean);
+  P(T.panel('FINDINGS  (' + findings.length + ')',
+    findings.length ? findings.map(f => T.sev(f.sev) + ' ' + T.bold(f.title) + '\n   ' + T.mute(f.detail))
+      : [T.green('no notable findings from this scan')]));
+  if (counts.length) P('  ' + counts.join(T.mute('   ')) + '\n');
+
+  if (flags.out) {
+    try {
+      const md = reportFromScan(target, open, findings);
+      fs.writeFileSync(flags.out, md);
+      P(T.cyan('  report written → ' + flags.out));
+    } catch (e) { P(T.red('  could not write report: ' + e.message)); }
+  }
+  return { target, open, findings };
+}
+
+function reportFromScan(target, open, findings) {
+  let md = `# Scan report — ${target}\n\nGenerated: ${new Date().toISOString()}\n\n`;
+  md += `## Open ports\n\n| Port | Service | Banner |\n|---|---|---|\n`;
+  open.forEach(o => md += `| ${o.port} | ${o.service} | ${(o.banner || '').replace(/\|/g, '\\|')} |\n`);
+  md += `\n## Findings (${findings.length})\n\n`;
+  findings.forEach((f, i) => md += `${i + 1}. **[${f.sev.toUpperCase()}]** ${f.title} — ${f.detail}\n`);
+  md += `\n_Non-destructive scan via SENTINEL. Authorized assessment only._\n`;
+  return md;
+}
+
 /* ============================ interactive console ============================ */
 
 function menu() {
@@ -126,13 +256,14 @@ function menu() {
   P('');
   const items = [
     ['1', 'Recon', 'DNS resolution for a host'],
-    ['2', 'Header Audit', 'grade headers from a URL or file'],
-    ['3', 'Encode / Decode', 'base64 · url · hex · rot13 · binary'],
-    ['4', 'Hash', 'md5 · sha1/256/384/512'],
-    ['5', 'JWT Inspect', 'decode token & claims'],
-    ['6', 'Password Lab', 'entropy & crack-time'],
-    ['7', 'CVSS 3.1', 'score from vector string'],
-    ['8', 'Payload Vault', 'reference payloads'],
+    ['2', 'Scan Host', 'ports · services · paths · TLS · bugs'],
+    ['3', 'Header Audit', 'grade headers from a URL or file'],
+    ['4', 'Encode / Decode', 'base64 · url · hex · rot13 · binary'],
+    ['5', 'Hash', 'md5 · sha1/256/384/512'],
+    ['6', 'JWT Inspect', 'decode token & claims'],
+    ['7', 'Password Lab', 'entropy & crack-time'],
+    ['8', 'CVSS 3.1', 'score from vector string'],
+    ['9', 'Payload Vault', 'reference payloads'],
     ['q', 'Quit', ''],
   ];
   P(T.panel('CONSOLE // SELECT MODULE', items.map(([k, t, d]) =>
@@ -151,13 +282,14 @@ async function interactive() {
     try {
       switch (choice) {
         case '1': await cmdRecon(await ask(rl, 'host:')); break;
-        case '2': { const u = await ask(rl, 'url (blank = paste file path):'); if (u) await cmdHeaders(null, { url: u.startsWith('http') ? u : 'https://' + u }); else await cmdHeaders(await ask(rl, 'file path:'), {}); break; }
-        case '3': { const codec = await ask(rl, 'codec (base64/url/hex/rot13/binary):'); const dir = (await ask(rl, 'enc or dec:')).startsWith('d') ? 'dec' : 'enc'; cmdEncode(dir, codec, await ask(rl, 'text:')); break; }
-        case '4': cmdHash(await ask(rl, 'text:')); break;
-        case '5': cmdJwt(await ask(rl, 'token:')); break;
-        case '6': cmdPw(await ask(rl, 'password:')); break;
-        case '7': cmdCvss(await ask(rl, 'vector:')); break;
-        case '8': cmdPayloads(await ask(rl, 'category (blank = list):')); break;
+        case '2': { const h = await ask(rl, 'host:'); const full = (await ask(rl, 'ports (blank = common, or e.g. 1-1024):')); await cmdScan(h, full ? { ports: full } : {}); break; }
+        case '3': { const u = await ask(rl, 'url (blank = paste file path):'); if (u) await cmdHeaders(null, { url: u.startsWith('http') ? u : 'https://' + u }); else await cmdHeaders(await ask(rl, 'file path:'), {}); break; }
+        case '4': { const codec = await ask(rl, 'codec (base64/url/hex/rot13/binary):'); const dir = (await ask(rl, 'enc or dec:')).startsWith('d') ? 'dec' : 'enc'; cmdEncode(dir, codec, await ask(rl, 'text:')); break; }
+        case '5': cmdHash(await ask(rl, 'text:')); break;
+        case '6': cmdJwt(await ask(rl, 'token:')); break;
+        case '7': cmdPw(await ask(rl, 'password:')); break;
+        case '8': cmdCvss(await ask(rl, 'vector:')); break;
+        case '9': cmdPayloads(await ask(rl, 'category (blank = list):')); break;
         case 'q': case 'quit': case 'exit': running = false; break;
         case 'm': case 'menu': menu(); break;
         case '': break;
@@ -176,6 +308,8 @@ function help() {
   P(T.panel('USAGE', [
     T.cyan('sentinel') + T.mute('                         launch interactive console'),
     T.cyan('sentinel recon') + ' <host>' + T.mute('          DNS records (A/AAAA/MX/TXT/NS/CNAME)'),
+    T.cyan('sentinel scan') + ' <host>' + T.mute('           full host scan: ports/services/paths/TLS/bugs'),
+    T.mute('   --ports 1-1024   --full   --out report.md'),
     T.cyan('sentinel headers') + ' <file|->' + T.mute('       audit headers from file/stdin'),
     T.cyan('sentinel headers --url') + ' <u>' + T.mute('      fetch + audit live headers'),
     T.cyan('sentinel encode') + ' <codec> <t>' + T.mute('     base64|url|hex|rot13|binary'),
@@ -197,6 +331,9 @@ async function main(argv) {
   const pos = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--url') flags.url = args[++i];
+    else if (args[i] === '--ports' || args[i] === '-p') flags.ports = args[++i];
+    else if (args[i] === '--full') flags.full = true;
+    else if (args[i] === '--out' || args[i] === '-o') flags.out = args[++i];
     else if (args[i] === '--stdin') flags.stdin = true;
     else if (args[i] === '--version' || args[i] === '-v') return P('SENTINEL ' + VERSION);
     else if (args[i] === '--help' || args[i] === '-h') return help();
@@ -206,6 +343,7 @@ async function main(argv) {
   switch (cmd) {
     case undefined: return interactive();
     case 'recon': return cmdRecon(rest[0]);
+    case 'scan': return cmdScan(rest[0], flags);
     case 'headers': return cmdHeaders(rest[0], flags);
     case 'encode': return cmdEncode('enc', rest[0], rest.slice(1).join(' '));
     case 'decode': return cmdEncode('dec', rest[0], rest.slice(1).join(' '));

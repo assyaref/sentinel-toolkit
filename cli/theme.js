@@ -47,7 +47,8 @@ function panel(title, lines, width = Math.min(term(), 78)) {
   const tab = ` ${c.cyan}${c.bold}${title}${c.reset} `;
   const tabLen = stripAnsi(tab).length;
   out.push(c.cyanDim + BX.tl + BX.h + c.reset + tab + c.cyanDim + BX.h.repeat(Math.max(0, inner - tabLen - 1)) + BX.tr + c.reset);
-  for (const ln of lines) {
+  const flat = lines.flatMap(ln => String(ln).split('\n'));
+  for (const ln of flat) {
     for (const wrapped of wrap(ln, inner - 2)) {
       out.push(c.cyanDim + BX.v + c.reset + ' ' + padEndVisible(wrapped, inner - 2) + ' ' + c.cyanDim + BX.v + c.reset);
     }

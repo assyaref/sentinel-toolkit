@@ -1,5 +1,5 @@
 /* SENTINEL service worker — offline-first app shell */
-const CACHE = 'sentinel-v1.0.0';
+const CACHE = 'sentinel-v1.1.0';
 const SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   './assets/js/util.js',
   './assets/js/modules/dashboard.js',
   './assets/js/modules/recon.js',
+  './assets/js/modules/scanner.js',
   './assets/js/modules/headers.js',
   './assets/js/modules/payloads.js',
   './assets/js/modules/crypto.js',

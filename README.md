@@ -27,6 +27,7 @@ One codebase ships **four** ways:
 |---|---|---|
 | ▣ | **Dashboard** | Live SITREP: findings, OWASP coverage, activity log |
 | 🎯 | **Recon** | URL breakdown + real DNS-over-HTTPS lookups (A/AAAA/MX/TXT/NS/CNAME) |
+| 📡 | **Scanner** | Subdomain enumeration + DNS/email security audit (SPF/DMARC/DNSSEC/CAA). Deep host scanning (ports/services/TLS/paths) in the CLI — see below |
 | 🛡️ | **Header Audit** | Grades HTTP security headers & cookie flags (A+→F score) |
 | 💉 | **Payload Vault** | Searchable reference library (XSS, SQLi, LFI, SSTI, cmd-injection, SSRF) |
 | 🔐 | **Crypto Lab** | Base64/URL/Hex/HTML/ROT13/Binary + SHA-1/256/384/512 digests (WebCrypto) |
@@ -103,6 +104,7 @@ On **Windows** the same commands work in PowerShell or `cmd` (npm creates a
 ```text
 sentinel                         launch the interactive console
 sentinel recon <host>            DNS records (A/AAAA/MX/TXT/NS/CNAME)
+sentinel scan <host>             full host scan (see below)
 sentinel headers <file|->        audit HTTP headers from a file or stdin
 sentinel headers --url <url>     fetch live headers and audit them
 sentinel encode <codec> <text>   base64 | url | hex | rot13 | binary
@@ -122,6 +124,27 @@ sentinel cvss "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"   # → 9.8 CRITICA
 curl -sI https://example.com | sentinel headers -
 sentinel pw 'correct horse battery staple'
 ```
+
+### Host scanner (`sentinel scan`)
+
+A **non-destructive**, single-target scanner that finds common bugs and
+misconfigurations on a server/host you are authorized to assess:
+
+- **TCP connect port scan** (common ports by default, or `--ports 1-1024`)
+- **Service + banner identification**, with outdated-version hints
+- **HTTP(S) probing** — status, page title, tech fingerprint, security-header grade
+- **Sensitive path discovery** — `.git/`, `.env`, backups, `phpinfo`, actuator, admin, …
+- **TLS inspection** — protocol, cert subject/issuer, expiry, chain trust, SAN
+- **Findings summary** ranked by severity, optionally written to Markdown
+
+```bash
+sentinel scan scanme.example.com                 # common ports
+sentinel scan 10.0.0.5 --ports 1-1024 --full     # wider, more aggressive timing
+sentinel scan example.com --out report.md        # save a Markdown report
+```
+
+> It performs **no exploitation, brute-forcing, or DoS** — only connect scans,
+> banner reads, and benign GET requests. Run it only within an authorized scope.
 
 > The CLI runs fully offline except `recon` (system DNS) and `headers --url`
 > (an HTTPS request) — both only touch the target you name.
@@ -148,6 +171,7 @@ sentinel-toolkit/
 │   ├── index.js               # command router + interactive console
 │   ├── theme.js               # terminal theme (ANSI banner, boxes, colors)
 │   ├── core.js                # shared pure logic (hash, jwt, cvss, headers…)
+│   ├── scanner.js             # host scan engine (ports/HTTP/paths/TLS)
 │   └── payloads-data.js       # payload reference
 └── src-tauri/                 # Tauri 2 desktop/mobile wrapper
     ├── tauri.conf.json
