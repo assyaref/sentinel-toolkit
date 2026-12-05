@@ -1,0 +1,17 @@
+# deps
+node_modules/
+# rust / tauri build output
+src-tauri/target/
+src-tauri/gen/
+# tauri mobile generated
+src-tauri/gen/apple/
+src-tauri/gen/android/
+# os / editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# staged frontend for tauri build
+frontend-dist/

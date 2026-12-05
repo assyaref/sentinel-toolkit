@@ -1,0 +1,40 @@
+{
+  "name": "sentinel-toolkit",
+  "version": "1.0.0",
+  "description": "SENTINEL — a cross-platform, client-side security operations toolkit for authorized penetration testing and education (Web + PWA + Tauri desktop/mobile).",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "bin": {
+    "sentinel": "bin/sentinel.js"
+  },
+  "files": [
+    "bin",
+    "cli",
+    "assets",
+    "index.html",
+    "manifest.webmanifest",
+    "sw.js",
+    "serve.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node serve.js",
+    "start": "node serve.js",
+    "build:web": "node scripts/build-frontend.cjs",
+    "cli": "node bin/sentinel.js",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "icons": "tauri icon assets/icons/icon-512.png",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "ios:init": "tauri ios init",
+    "ios:dev": "tauri ios dev"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

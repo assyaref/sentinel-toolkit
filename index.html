@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#05080d" />
+  <meta name="description" content="SENTINEL — a cross-platform security assessment toolkit for authorized penetration testing and education." />
+  <title>SENTINEL // Security Operations Toolkit</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/logo.svg" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body data-theme="dark">
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <!-- Authorized-use gate -->
+  <div id="gate" class="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate__card">
+      <div class="gate__seal" aria-hidden="true">
+        <svg viewBox="0 0 100 100" width="92" height="92"><use href="assets/icons/logo.svg#seal"></use></svg>
+      </div>
+      <h1 id="gate-title" class="gate__title">SENTINEL</h1>
+      <p class="gate__sub">SECURITY OPERATIONS TOOLKIT</p>
+      <div class="gate__notice">
+        <strong>AUTHORIZED USE ONLY.</strong>
+        This toolkit is for security assessment of systems you own or have
+        <em>explicit written permission</em> to test, and for education/CTF.
+        Unauthorized access or testing is illegal in most jurisdictions.
+        You are solely responsible for how you use it.
+      </div>
+      <label class="gate__check">
+        <input type="checkbox" id="gate-agree" />
+        <span>I confirm I will only test systems I am authorized to assess.</span>
+      </label>
+      <button id="gate-enter" class="btn btn--primary" disabled>⟶ ENTER CONSOLE</button>
+      <p class="gate__ver">BUILD v1.0.0 · CLIENT-SIDE · NO DATA LEAVES THIS DEVICE</p>
+    </div>
+  </div>
+
+  <!-- App shell -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar__brand">
+        <svg class="sidebar__logo" viewBox="0 0 100 100" aria-hidden="true"><use href="assets/icons/logo.svg#seal"></use></svg>
+        <div>
+          <div class="sidebar__name">SENTINEL</div>
+          <div class="sidebar__tag">SEC-OPS TOOLKIT</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav" aria-label="Modules"></nav>
+      <div class="sidebar__foot">
+        <div class="chip chip--ok" id="net-chip">● SECURE SESSION</div>
+        <div class="sidebar__clientonly">100% client-side</div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="iconbtn only-mobile" id="menu-toggle" aria-label="Toggle menu">☰</button>
+        <div class="topbar__title" id="topbar-title">DASHBOARD</div>
+        <div class="topbar__spacer"></div>
+        <div class="topbar__meta">
+          <span class="mono" id="clock-utc">--:--:-- UTC</span>
+          <span class="divider"></span>
+          <span class="mono" id="clock-local">--:--:--</span>
+        </div>
+      </header>
+
+      <main class="view" id="view" tabindex="-1"></main>
+
+      <footer class="statusbar">
+        <span class="statusbar__item" id="sb-module">MODULE: DASHBOARD</span>
+        <span class="statusbar__item" id="sb-findings">FINDINGS: 0</span>
+        <span class="statusbar__item" id="sb-progress">OWASP: 0%</span>
+        <span class="statusbar__item statusbar__item--right" id="sb-status">STATUS: NOMINAL</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
