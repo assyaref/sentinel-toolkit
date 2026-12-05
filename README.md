@@ -114,6 +114,7 @@ sentinel jwt <token>             decode header + claims, flag alg:none
 sentinel pw <password>           entropy & brute-force estimates
 sentinel cvss "<vector>"         CVSS 3.1 base score
 sentinel payloads [category]     reference payload library
+sentinel update                  pull the latest version into the install dir
 sentinel --help
 ```
 
@@ -148,6 +149,17 @@ sentinel scan example.com --out report.md        # save a Markdown report
 
 > The CLI runs fully offline except `recon` (system DNS) and `headers --url`
 > (an HTTPS request) — both only touch the target you name.
+
+#### Updating the CLI
+
+```bash
+sentinel update            # git pull in the install directory
+sentinel update --global   # pull AND re-run `npm install -g .` to apply it
+```
+
+`sentinel update` works when the CLI runs from its git clone (including an
+`npm link` install, which updates live on `git pull`). If you installed with
+`npm install -g .` (a copy), it prints the two commands to run from your clone.
 
 ---
 

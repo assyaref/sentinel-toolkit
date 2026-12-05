@@ -2,6 +2,8 @@
 /* SENTINEL CLI — command router + interactive console. Cross-platform (Win/Linux/macOS). */
 const readline = require('readline');
 const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
 const dns = require('dns').promises;
 const T = require('./theme.js');
 const core = require('./core.js');
@@ -247,6 +249,55 @@ function reportFromScan(target, open, findings) {
   return md;
 }
 
+function cmdUpdate(flags) {
+  const root = flags.dir ? path.resolve(flags.dir) : path.resolve(__dirname, '..');
+  let version = '?';
+  try { version = require(path.join(root, 'package.json')).version; } catch {}
+  P('');
+  P(T.panel('SELF-UPDATE', [T.kv('install dir', root), T.kv('current version', version)]));
+
+  if (!fs.existsSync(path.join(root, '.git'))) {
+    P(T.amber('  This build was installed as a copy — no git repo here, so it can’t pull.'));
+    P(T.mute('  Update from your clone instead:'));
+    P('    ' + T.cyan('git pull && npm install -g .'));
+    P(T.mute('  Or switch to a live install once (then `sentinel update` works):'));
+    P('    ' + T.cyan('npm uninstall -g sentinel-toolkit && npm link'));
+    return;
+  }
+
+  try {
+    P(T.mute('\n  [*] git pull --ff-only …\n'));
+    const out = execFileSync('git', ['-C', root, 'pull', '--ff-only'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const txt = (out || '').trim();
+    P(txt ? txt.split('\n').map(l => '  ' + l).join('\n') : T.mute('  (git produced no output)'));
+    let newV = version;
+    try { delete require.cache[require.resolve(path.join(root, 'package.json'))]; newV = require(path.join(root, 'package.json')).version; } catch {}
+    if (/Already up to date/i.test(txt)) P(T.green('\n  ✔ Already on the latest version (' + newV + ').'));
+    else P(T.green('\n  ✔ Updated → version ' + newV + '.'));
+
+    if (flags.global) {
+      P(T.mute('\n  [*] npm install -g . …'));
+      execFileSync('npm', ['install', '-g', '.'], { cwd: root, stdio: 'inherit' });
+      P(T.green('  ✔ Global `sentinel` command refreshed.'));
+    } else {
+      P(T.mute('\n  If you installed with `npm install -g .`, apply it globally with:'));
+      P('    ' + T.cyan('sentinel update --global') + T.mute('   (or `npm install -g .` in the folder above)'));
+      P(T.mute('  If you used `npm link`, you are already up to date.'));
+    }
+  } catch (e) {
+    const err = e.stderr ? String(e.stderr).trim() : (e.message || String(e));
+    P(T.red('  update failed: ' + err.split('\n').slice(-3).join(' ')));
+    if (/not possible to fast-forward|diverge|local changes|would be overwritten/i.test(err)) {
+      P(T.mute('  You have local changes/commits. Either keep them:'));
+      P('    ' + T.cyan('git -C ' + root + ' stash && sentinel update && git -C ' + root + ' stash pop'));
+      P(T.mute('  or discard them and match GitHub exactly:'));
+      P('    ' + T.cyan('git -C ' + root + ' reset --hard origin/main && sentinel update'));
+    } else {
+      P(T.mute('  tip: check your connection, then run `git -C ' + root + ' pull` manually.'));
+    }
+  }
+}
+
 /* ============================ interactive console ============================ */
 
 function menu() {
@@ -319,6 +370,7 @@ function help() {
     T.cyan('sentinel pw') + ' <password>' + T.mute('          entropy & crack-time'),
     T.cyan('sentinel cvss') + ' "<vector>"' + T.mute('        CVSS 3.1 base score'),
     T.cyan('sentinel payloads') + ' [cat]' + T.mute('         reference payloads'),
+    T.cyan('sentinel update') + T.mute('                  git pull the install dir (--global to reinstall)'),
     T.cyan('sentinel --version'),
   ]));
   P(T.amber('  ⚠ Authorized use only. All processing is local.\n'));
@@ -333,6 +385,8 @@ async function main(argv) {
     if (args[i] === '--url') flags.url = args[++i];
     else if (args[i] === '--ports' || args[i] === '-p') flags.ports = args[++i];
     else if (args[i] === '--full') flags.full = true;
+    else if (args[i] === '--global' || args[i] === '-g') flags.global = true;
+    else if (args[i] === '--dir') flags.dir = args[++i];
     else if (args[i] === '--out' || args[i] === '-o') flags.out = args[++i];
     else if (args[i] === '--stdin') flags.stdin = true;
     else if (args[i] === '--version' || args[i] === '-v') return P('SENTINEL ' + VERSION);
@@ -352,6 +406,7 @@ async function main(argv) {
     case 'pw': case 'password': return cmdPw(rest.join(' '));
     case 'cvss': return cmdCvss(rest[0]);
     case 'payloads': return cmdPayloads(rest[0]);
+    case 'update': return cmdUpdate(flags);
     case 'help': return help();
     default: P(T.red('  unknown command: ' + cmd)); return help();
   }
