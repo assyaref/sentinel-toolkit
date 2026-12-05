@@ -4,6 +4,7 @@ import { $, $$, el, store, getLog, findings } from './util.js';
 import dashboard from './modules/dashboard.js';
 import recon from './modules/recon.js';
 import scanner from './modules/scanner.js';
+import { network, webapp, mobile, cloud } from './modules/engagements.js';
 import headers from './modules/headers.js';
 import payloads from './modules/payloads.js';
 import crypto from './modules/crypto.js';
@@ -13,7 +14,7 @@ import cvss from './modules/cvss.js';
 import methodology from './modules/methodology.js';
 import report from './modules/report.js';
 
-const MODULES = [dashboard, recon, scanner, headers, payloads, crypto, jwt, password, cvss, methodology, report];
+const MODULES = [dashboard, recon, scanner, network, webapp, mobile, cloud, headers, payloads, crypto, jwt, password, cvss, methodology, report];
 const byId = Object.fromEntries(MODULES.map(m => [m.id, m]));
 
 /* ---------------- Clock ---------------- */

@@ -94,7 +94,7 @@ export default {
   },
 };
 
-const MODULES_COUNT = 11;
+const MODULES_COUNT = 15;
 
 function renderLog() {
   const box = document.getElementById('dash-log');

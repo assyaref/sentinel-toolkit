@@ -28,6 +28,10 @@ One codebase ships **four** ways:
 | ▣ | **Dashboard** | Live SITREP: findings, OWASP coverage, activity log |
 | 🎯 | **Recon** | URL breakdown + real DNS-over-HTTPS lookups (A/AAAA/MX/TXT/NS/CNAME) |
 | 📡 | **Scanner** | Subdomain enumeration + DNS/email security audit (SPF/DMARC/DNSSEC/CAA). Deep host scanning (ports/services/TLS/paths) in the CLI — see below |
+| 🛰️ | **Network Pentest** | Infrastructure methodology + checklist + nmap/enum command generator (firewall, ports, routers, servers) |
+| 🕸️ | **Web App Pentest** | OWASP methodology for web & API (login, DB, SQLi, XSS) + sqlmap/ffuf/nuclei command generator |
+| 📱 | **Mobile Pentest** | Android & iOS (MASVS) static/dynamic methodology + adb/frida/objection/MobSF commands |
+| ☁️ | **Cloud Pentest** | AWS/Azure/GCP config review + IAM/storage/metadata checks + ScoutSuite/Prowler commands |
 | 🛡️ | **Header Audit** | Grades HTTP security headers & cookie flags (A+→F score) |
 | 💉 | **Payload Vault** | Searchable reference library (XSS, SQLi, LFI, SSTI, cmd-injection, SSRF) |
 | 🔐 | **Crypto Lab** | Base64/URL/Hex/HTML/ROT13/Binary + SHA-1/256/384/512 digests (WebCrypto) |
@@ -36,6 +40,12 @@ One codebase ships **four** ways:
 | 📊 | **CVSS 3.1** | Base-score calculator + vector string → send to report |
 | ✅ | **Methodology** | OWASP WSTG engagement checklist with saved progress |
 | 📝 | **Report Builder** | Log findings and export a Markdown report |
+
+The four **Pentest** modules are engagement workspaces: a phased, saved
+methodology checklist, plus a **command generator** — type your authorized
+target and it fills in the exact `nmap` / `sqlmap` / `frida` / `scoutsuite`
+commands to run in your own tooling (Android/iOS and AWS/Azure/GCP have tracks).
+Nothing is executed in the browser; they are reference + workflow aids.
 
 No build step, no framework, no runtime dependencies — just HTML/CSS/vanilla ES modules.
 
