@@ -124,6 +124,7 @@ sentinel jwt <token>             decode header + claims, flag alg:none
 sentinel pw <password>           entropy & brute-force estimates
 sentinel cvss "<vector>"         CVSS 3.1 base score
 sentinel payloads [category]     reference payload library
+sentinel playbook <kind>         network|web|mobile|cloud engagement guide
 sentinel update                  pull the latest version into the install dir
 sentinel --help
 ```
@@ -156,6 +157,25 @@ sentinel scan example.com --out report.md        # save a Markdown report
 
 > It performs **no exploitation, brute-forcing, or DoS** — only connect scans,
 > banner reads, and benign GET requests. Run it only within an authorized scope.
+
+### Engagement playbooks (`sentinel playbook`)
+
+The terminal counterpart to the four web Pentest modules — same data, same
+FBI/CIA styling. Prints a phased methodology checklist, a target-filled command
+toolkit, and technique notes for an authorized engagement.
+
+```bash
+sentinel playbook                       # list the playbooks
+sentinel playbook network 10.0.0.0/24   # infra: nmap/enum commands filled in
+sentinel playbook web https://t.com     # web/API (use --track api)
+sentinel playbook ios com.acme.app      # mobile iOS track (alias auto-selects)
+sentinel playbook cloud --track aws --target my-bucket --out notes.md
+```
+
+Tracks: `--track web|api`, `android|ios`, `aws|azure|gcp` (some are also aliases,
+e.g. `playbook aws`). `--out <file>` saves the playbook as Markdown. The command
+templates come from the **same `engagements.data.json`** the web app uses, so the
+two never drift.
 
 > The CLI runs fully offline except `recon` (system DNS) and `headers --url`
 > (an HTTPS request) — both only touch the target you name.
